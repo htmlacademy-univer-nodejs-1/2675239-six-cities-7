@@ -7,7 +7,7 @@ import { LoginUserDto, RegisterUserDto, UserRdo } from '../dto/user.dto.js';
 import { HttpError } from '../exception/http-error.js';
 import { DocumentExistsMiddleware } from '../middleware/document-exists.middleware.js';
 import { UploadFileMiddleware } from '../middleware/upload-file.middleware.js';
-import { ValidateObjectIdMiddleware } from '../middleware/validate-object-id.middleware.js';
+import { PrivateRouteMiddleware } from '../middleware/private-route.middleware.js';
 import type { UserDocument } from '../models/user.model.js';
 import { SessionService } from '../service/session.service.js';
 import { UserService } from '../service/user.service.js';
@@ -24,42 +24,37 @@ export class UsersController extends Controller {
   private readonly validateRegisterUser = new ValidateDtoMiddleware(RegisterUserDto);
   private readonly validateLoginUser = new ValidateDtoMiddleware(LoginUserDto);
   private readonly currentUserExistsMiddleware: MiddlewareInterface;
-  private readonly uploadUserExistsMiddleware: MiddlewareInterface;
-  private readonly validateUserIdMiddleware: MiddlewareInterface;
+  private readonly privateRouteMiddleware: MiddlewareInterface;
   private readonly uploadAvatarMiddleware: MiddlewareInterface;
 
   constructor(
     @inject(TYPES.UserService) private readonly userService: UserService,
     @inject(TYPES.SessionService) private readonly sessionService: SessionService,
     @inject(TYPES.Config) configService: ConfigService,
-    @inject(TYPES.ValidateObjectIdMiddleware) objectIdMiddleware: ValidateObjectIdMiddleware,
   ) {
     super();
+    this.privateRouteMiddleware = new PrivateRouteMiddleware(this.sessionService);
     this.currentUserExistsMiddleware = new DocumentExistsMiddleware(
       userService,
       (req) => this.sessionService.getUserId(req),
       'User',
       'user',
     );
-    this.uploadUserExistsMiddleware = new DocumentExistsMiddleware(
-      userService,
-      (req) => req.params.userId,
-      'User',
-      'uploadUser',
-    );
-    this.validateUserIdMiddleware = objectIdMiddleware;
     this.uploadAvatarMiddleware = new UploadFileMiddleware(configService.get('uploadDirectory'), 'avatar');
   }
 
   protected configureRouter(): void {
     this.postRoute('/users/register', this.create, [this.validateRegisterUser]);
-    this.getRoute('/users/login', this.show, [this.currentUserExistsMiddleware]);
+    this.getRoute('/users/login', this.show, [
+      this.privateRouteMiddleware,
+      this.currentUserExistsMiddleware,
+    ]);
     this.postRoute('/users/login', this.login, [this.validateLoginUser]);
-    this.deleteRoute('/users/login', this.delete);
-    this.postRoute('/users/:userId/avatar', this.updateAvatar, [
-      this.validateUserIdMiddleware,
+    this.deleteRoute('/users/login', this.delete, [this.privateRouteMiddleware]);
+    this.postRoute('/users/avatar', this.updateAvatar, [
+      this.privateRouteMiddleware,
       this.uploadAvatarMiddleware,
-      this.uploadUserExistsMiddleware,
+      this.currentUserExistsMiddleware,
     ]);
   }
 
@@ -100,7 +95,7 @@ export class UsersController extends Controller {
   });
 
   private readonly updateAvatar = asyncHandler(async (req, res) => {
-    const user = res.locals.uploadUser as UserDocument;
+    const user = res.locals.user as UserDocument;
     if (!req.file) {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Avatar file is required');
     }

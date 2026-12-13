@@ -9,6 +9,7 @@ import { SessionService } from '../service/session.service.js';
 import { UserService } from '../service/user.service.js';
 import { ValidateDtoMiddleware } from '../middleware/validate-dto.middleware.js';
 import { DocumentExistsMiddleware } from '../middleware/document-exists.middleware.js';
+import { PrivateRouteMiddleware } from '../middleware/private-route.middleware.js';
 import type { MiddlewareInterface } from '../types/middleware.interface.js';
 import type { City } from '../types/offer.js';
 import { ValidateObjectIdMiddleware } from '../middleware/validate-object-id.middleware.js';
@@ -18,6 +19,7 @@ import { Controller } from './controller.js';
 export class OffersController extends Controller {
   private readonly offerIdMiddleware: MiddlewareInterface;
   private readonly offerExistsMiddleware: MiddlewareInterface;
+  private readonly privateRouteMiddleware: MiddlewareInterface;
   private readonly validateOfferQuery = new ValidateDtoMiddleware(OfferQueryDto, 'query');
   private readonly validatePremiumParams = new ValidateDtoMiddleware(PremiumOfferParamsDto, 'params');
 
@@ -35,18 +37,21 @@ export class OffersController extends Controller {
       'Offer',
       'offer',
     );
+    this.privateRouteMiddleware = new PrivateRouteMiddleware(this.sessionService);
   }
 
   protected configureRouter(): void {
     this.getRoute('/offers', this.index, [this.validateOfferQuery]);
     this.getRoute('/offers/premium/:city', this.premium, [this.validatePremiumParams]);
-    this.getRoute('/offers/favorite', this.indexFavorites);
+    this.getRoute('/offers/favorite', this.indexFavorites, [this.privateRouteMiddleware]);
     this.postRoute('/offers/:offerId/favorite', this.addFavorite, [
       this.offerIdMiddleware,
+      this.privateRouteMiddleware,
       this.offerExistsMiddleware,
     ]);
     this.deleteRoute('/offers/:offerId/favorite', this.deleteFavorite, [
       this.offerIdMiddleware,
+      this.privateRouteMiddleware,
       this.offerExistsMiddleware,
     ]);
     this.getRoute('/offers/:offerId', this.show, [
@@ -72,29 +77,25 @@ export class OffersController extends Controller {
     this.ok(res, await this.toOfferRdos(offers, userId));
   });
 
-  private readonly indexFavorites = asyncHandler(async (req, res) => {
-    const userId = this.sessionService.getUserId(req);
-    const offers = userId ? await this.offerService.findFavorites(userId) : [];
+  private readonly indexFavorites = asyncHandler(async (_req, res) => {
+    const userId = res.locals.userId as string;
+    const offers = await this.offerService.findFavorites(userId);
     this.ok(res, await this.toOfferRdos(offers, userId));
   });
 
-  private readonly addFavorite = asyncHandler(async (req, res) => {
+  private readonly addFavorite = asyncHandler(async (_req, res) => {
     const offer = res.locals.offer as OfferDocument;
-    const userId = this.sessionService.getUserId(req);
-    if (userId) {
-      await this.userService.addFavorite(userId, req.params.offerId);
-    }
-    const isFavorite = userId ? await this.isOfferFavorite(userId, offer) : false;
+    const userId = res.locals.userId as string;
+    await this.userService.addFavorite(userId, offer.id);
+    const isFavorite = await this.isOfferFavorite(userId, offer);
     this.ok(res, this.toOfferRdo(offer, isFavorite));
   });
 
-  private readonly deleteFavorite = asyncHandler(async (req, res) => {
+  private readonly deleteFavorite = asyncHandler(async (_req, res) => {
     const offer = res.locals.offer as OfferDocument;
-    const userId = this.sessionService.getUserId(req);
-    if (userId) {
-      await this.userService.removeFavorite(userId, req.params.offerId);
-    }
-    const isFavorite = userId ? await this.isOfferFavorite(userId, offer) : false;
+    const userId = res.locals.userId as string;
+    await this.userService.removeFavorite(userId, offer.id);
+    const isFavorite = await this.isOfferFavorite(userId, offer);
     this.ok(res, this.toOfferRdo(offer, isFavorite));
   });
 

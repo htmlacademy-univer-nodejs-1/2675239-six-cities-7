@@ -1,8 +1,9 @@
 @baseUrl = http://localhost:4000
-@userId = 64a1f0000000000000000001
+@sessionToken = replace-with-session-cookie-value
 
 ### Upload a user avatar
-POST {{baseUrl}}/users/{{userId}}/avatar
+POST {{baseUrl}}/users/avatar
+Cookie: session={{sessionToken}}
 Content-Type: multipart/form-data; boundary=avatarBoundary
 
 --avatarBoundary

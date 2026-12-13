@@ -189,6 +189,36 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           description: Email is already registered
+  /users/avatar:
+    post:
+      tags: [Users]
+      summary: Update the authenticated user's avatar
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Avatar updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /users/login:
     get:
       tags: [Users]

@@ -4,12 +4,12 @@ import { inject, injectable } from 'inversify';
 import { TYPES } from '../const/tokens.js';
 import { CommentRdo, CreateCommentDto } from '../dto/comment.dto.js';
 import type { OfferDocument } from '../models/offer.model.js';
-import type { UserDocument } from '../models/user.model.js';
 import { CommentService } from '../service/comment.service.js';
 import { OfferService } from '../service/offer.service.js';
 import { SessionService } from '../service/session.service.js';
 import { ValidateDtoMiddleware } from '../middleware/validate-dto.middleware.js';
 import { DocumentExistsMiddleware } from '../middleware/document-exists.middleware.js';
+import { PrivateRouteMiddleware } from '../middleware/private-route.middleware.js';
 import { ValidateObjectIdMiddleware } from '../middleware/validate-object-id.middleware.js';
 import type { MiddlewareInterface } from '../types/middleware.interface.js';
 import { Controller } from './controller.js';
@@ -18,6 +18,7 @@ import { Controller } from './controller.js';
 export class CommentsController extends Controller {
   private readonly offerIdMiddleware: MiddlewareInterface;
   private readonly offerExistsMiddleware: MiddlewareInterface;
+  private readonly privateRouteMiddleware: MiddlewareInterface;
   private readonly validateCreateComment = new ValidateDtoMiddleware(CreateCommentDto);
 
   constructor(
@@ -34,6 +35,7 @@ export class CommentsController extends Controller {
       'Offer',
       'offer',
     );
+    this.privateRouteMiddleware = new PrivateRouteMiddleware(this.sessionService);
   }
 
   protected configureRouter(): void {
@@ -43,6 +45,7 @@ export class CommentsController extends Controller {
     ]);
     this.postRoute('/offers/:offerId/comments', this.create, [
       this.offerIdMiddleware,
+      this.privateRouteMiddleware,
       this.validateCreateComment,
       this.offerExistsMiddleware,
     ]);
@@ -60,11 +63,10 @@ export class CommentsController extends Controller {
   private readonly create = asyncHandler(async (req, res) => {
     const offer = res.locals.offer as OfferDocument;
     const dto = req.body as CreateCommentDto;
-    const authorId = this.sessionService.getUserId(req) ?? this.getOfferAuthorId(offer);
     const comment = await this.commentService.create({
       comment: dto.comment,
       rating: dto.rating,
-      author: authorId,
+      author: res.locals.userId as string,
       offer: offer.id,
     });
     const response = plainToInstance(CommentRdo, {
@@ -74,10 +76,4 @@ export class CommentsController extends Controller {
     this.created(res, response);
   });
 
-  private getOfferAuthorId(offer: OfferDocument): string {
-    if (offer.populated('author')) {
-      return (offer.author as unknown as UserDocument)._id.toString();
-    }
-    return offer.author.toString();
-  }
 }
