@@ -14,7 +14,19 @@
 - `MONGO_URL=mongodb://admin:test@127.0.0.1:27017/six-cities?authSource=admin` — строка подключения к локальной базе из Docker Compose.
 - `UPLOAD_DIRECTORY=./uploads` — каталог для загруженных аватаров.
 
-Значения обязательны для запуска сервиса. Храните локальные настройки в игнорируемом Git файле `.env`.
+Эти три значения обязательны для запуска API. Для Docker Compose в том же файле `.env` задайте ещё четыре переменные.
+
+- `MONGO_USER=admin` — имя администратора MongoDB.
+- `MONGO_PASSWORD=test` — пароль администратора MongoDB.
+- `MONGO_UI_USER=admin` — логин для входа в Mongo Express.
+- `MONGO_UI_PASSWORD=test` — пароль для входа в Mongo Express.
+
+Примеры предназначены для локальной разработки. При смене учётных данных MongoDB обновите также `MONGO_URL`. Для уже созданного тома используйте действующие данные администратора.
+
+В каталоге `frontend` скопируйте `.env.example` в `.env` перед сборкой клиента.
+
+- `REACT_APP_API_URL=http://localhost:3001` — адрес REST API для браузера.
+- `DISABLE_ESLINT_PLUGIN=true` — отключение проверки готового фронтенда при сборке.
 
 ## Сценарии
 
